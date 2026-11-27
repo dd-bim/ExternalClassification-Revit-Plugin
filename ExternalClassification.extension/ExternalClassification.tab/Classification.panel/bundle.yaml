@@ -1,0 +1,11 @@
+title:
+  en_us: External Classification
+  de_de: Externe Klassifizierung
+tooltip:
+  en_us: Add bSDD or other data dictionary classifications to Revit elements, then export them to IFC. An API like the one used by bSDD is required. (v1.0.0)
+  de_de: bSDD-Klassifizierungen oder andere Datenbankklassifizierungen zu Revit-Elementen hinzufügen und nach IFC exportieren. Ein API-Struktur nach bSDD ist erforderlich. (v1.0.0)
+author: Sebastian Schilling
+layout:
+  - 01_SetURL
+  - 02_AddClassification
+  - 03_ExportIFC

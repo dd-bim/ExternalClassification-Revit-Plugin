@@ -33,3 +33,5 @@ build/
 *.manifest
 
 *.drawio
+
+.vscode/

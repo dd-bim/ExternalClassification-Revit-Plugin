@@ -1,0 +1,14 @@
+{
+  "builtin": "False",
+  "default_enabled": "True",
+  "type": "extension",
+  "rocket_mode_compatible": "False",
+  "name": "ExternalClassification",
+  "description": "IFC export with external classification from bSDD (buildingSMART Data Dictionary)",
+  "author": "Sebastian Schilling",
+  "author_profile": "https://github.com",
+  "url": "https://github.com/External-Classification.panel",
+  "website": "https://github.com/External-Classification.panel",
+  "image": "",
+  "dependencies": []
+}

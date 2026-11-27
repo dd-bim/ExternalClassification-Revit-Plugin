@@ -1,0 +1,7 @@
+title:
+  en_us: "Add\nClassification"
+  de_de: "Klassifizierung\nhinzufügen"
+tooltip:
+  en_us: Select a dictionary and class to assign classifications and properties to Revit elements.
+  de_de: Wählt ein Wörterbuch und eine Klasse aus, um Revit-Elementen Klassifizierungen und Eigenschaften zuzuweisen.
+author: Sebastian Schilling

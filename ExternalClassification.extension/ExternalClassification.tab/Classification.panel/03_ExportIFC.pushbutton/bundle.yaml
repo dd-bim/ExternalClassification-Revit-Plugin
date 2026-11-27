@@ -1,0 +1,7 @@
+title:
+  en_us: "Export\nIFC"
+  de_de: "IFC\nexportieren"
+tooltip:
+  en_us: Export the model to IFC and inject assigned classification data (IfcClassification).
+  de_de: Exportiert das Modell nach IFC und schreibt zugewiesene Klassifizierungsdaten (IfcClassification) in die Datei.
+author: Sebastian Schilling

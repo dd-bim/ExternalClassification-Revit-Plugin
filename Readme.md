@@ -31,15 +31,12 @@ If you already have pyRevit installed, you can skip this step.
 ### Recommended: install from GitHub
 
 1. Download or clone this repository from GitHub.
-2. Rename the unziped folder to `External Classification.panel` and copy it into your pyRevit extensions folder.
+2. Copy the folder `ExternalClassification.extension` into your `pyRevit-Master/extensions` folder.
 3. Restart Revit.
 
-Typical pyRevit extensions folder locations in Windows are:
+The typical pyRevit-Master extensions folder location in Windows is:
 
-- `C:\Users\[username]\%APPDATA%\Roaming\pyRevit\Extensions`
-- `C:\Users\[username]\%APPDATA%\Roaming\pyRevit\Custom Extensions`
-
-If you already use pyRevit, place the panel in the same extensions location where your other custom tools are stored.
+- `C:\Users\[username]\%APPDATA%\Roaming\pyRevit-Master\extensions`
 
 If you are not sure whether pyRevit is installed, open Revit and check whether a pyRevit tab is visible. If the tab is missing, install pyRevit first.
 
@@ -48,17 +45,17 @@ If you are not sure whether pyRevit is installed, open Revit and check whether a
 1. Open the repository on GitHub.
 2. Download the ZIP archive.
 3. Extract the archive.
-4. Copy the `External Classification.panel` folder into your pyRevit extensions folder.
+4. Copy the folder `ExternalClassification.extension` into your `pyRevit-Master/extensions` folder.
 5. Restart Revit.
 
 ## First Start
 
-After installation, the extension appears in the pyRevit ribbon.
+After installation, the extension appears as tab in Revit.
 
 ### Start in 5 steps
 
 1. Open Revit.
-2. Open the pyRevit Bundles Creator tab.
+2. Open the Revit tab `ExternalClassification`.
 3. Open `Set URL` if you want to use a custom bSDD endpoint.
 4. Use `Add Classification` to assign classes to selected elements.
 5. Use `Export IFC` to include classification data in the IFC file.
@@ -118,8 +115,7 @@ This extension combines Revit Extensible Storage, shared parameters, and IFC exp
 
 ## Troubleshooting
 
-- If the extension does not appear, restart Revit and check that the folder was copied to the pyRevit extensions directory.
-- If the click on a button throws an exception, close Revit, go to `C:\Users\[username]\AppData\Roaming\pyRevit\[version]` and delete the `pyRevit_version_..._pyRevitBundlesCreatorExtension.dll`. Then restart Revit.
+- If the extension does not appear, restart Revit and check that the folder was copied to the pyRevit-Master/extensions directory.
 - If bSDD requests fail, check your internet connection or the configured API URL.
 - This extension is only intended for Revit 2024 and newer.
 

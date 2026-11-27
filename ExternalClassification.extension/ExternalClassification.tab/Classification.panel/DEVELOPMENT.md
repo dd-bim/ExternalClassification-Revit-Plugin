@@ -13,6 +13,6 @@ This project is a pyRevit extension for Revit 2024 and newer.
 ## Local setup
 
 1. Clone the repository.
-2. Copy or link `External Classification.panel` into the pyRevit extensions folder.
+2. Copy or link `ExternalClassification.extension` into the `C:\Users\[username]\%APPDATA%\Roaming\pyRevit-Master\extensions` folder.
 3. Start Revit 2024 or newer.
 
