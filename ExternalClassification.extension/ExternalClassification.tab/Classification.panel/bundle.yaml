@@ -8,4 +8,5 @@ author: Sebastian Schilling
 layout:
   - 01_SetURL
   - 02_AddClassification
+  - 04_ClassifyWithRelations
   - 03_ExportIFC

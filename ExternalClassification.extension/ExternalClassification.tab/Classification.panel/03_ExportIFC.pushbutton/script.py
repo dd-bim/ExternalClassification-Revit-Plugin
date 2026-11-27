@@ -70,6 +70,7 @@ def main():
     url_field_name = "APIUrl"
     cls_schema_guid = "ABCDEF12-3456-7890-ABCD-EF1234567890"
     cls_multi_schema_guid = "ABCDEF12-3456-7890-ABCD-EF1234567891"
+    ifc_mapping_schema_guid = "ABCDEF12-3456-7890-ABCD-EF1234567892"
     ifc_cls_schema_guid = "9A5A28C2-DDAC-4828-8B8A-3EE97118017A"
     # Dynamischer Pfad für kompatible Revit-Versionen (2022-2025+)
     ifc_builtin_sp = compat.get_ifc_shared_parameters_path() or r"C:\Program Files\Autodesk\Revit 2025\IFC Shared Parameters-RevitIFCBuiltIn_ALL.txt"
@@ -364,6 +365,35 @@ def main():
             pass
 
         return items
+
+    def read_element_ifc_mappings(elem, schema=None, items_field=None):
+        if not schema or not items_field:
+            return []
+        try:
+            entity = elem.GetEntity(schema)
+            if not entity or not entity.IsValid():
+                return []
+            raw = entity.Get[System.String](items_field) or ""
+            if not raw.strip():
+                return []
+            payload = json.loads(raw)
+            if not isinstance(payload, list):
+                return []
+            mappings = []
+            for item in payload:
+                if not isinstance(item, dict):
+                    continue
+                mappings.append({
+                    "source_class_uri": safe_unicode(item.get("source_class_uri") or "").strip(),
+                    "dict_name": safe_unicode(item.get("dict_name") or "").strip(),
+                    "dict_uri": safe_unicode(item.get("dict_uri") or "").strip(),
+                    "code": safe_unicode(item.get("code") or "").strip(),
+                    "name": safe_unicode(item.get("name") or "").strip(),
+                    "class_uri": safe_unicode(item.get("class_uri") or "").strip(),
+                })
+            return mappings
+        except Exception:
+            return []
 
     def new_ifc_guid_22():
         alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
@@ -1267,6 +1297,7 @@ def main():
     # 1) Collect dictionary systems stored in the model.
     legacy_schema = Schema.Lookup(System.Guid(cls_schema_guid))
     multi_schema = Schema.Lookup(System.Guid(cls_multi_schema_guid))
+    ifc_mapping_schema = Schema.Lookup(System.Guid(ifc_mapping_schema_guid))
     if legacy_schema is None and multi_schema is None:
         forms.alert(
             "No external classification schema found in the model.\n"
@@ -1285,8 +1316,12 @@ def main():
             "DictionaryUri": legacy_schema.GetField("DictionaryUri"),
         }
     multi_items_field = multi_schema.GetField("ItemsJson") if multi_schema else None
+    ifc_mapping_items_field = (
+        ifc_mapping_schema.GetField("ItemsJson") if ifc_mapping_schema else None
+    )
 
     systems = {}  # (dict_name, dict_uri) -> count
+    ifc_mapping_systems = set()
     classified_entries = []  # (dict_name, dict_uri, code, name, class_uri)
     element_class_map = {}  # element id int -> list of classification items
     element_properties_map = {}  # element id int -> dict of class_uri -> property_sets
@@ -1306,6 +1341,54 @@ def main():
             )
             if not elem_items:
                 continue
+
+            source_items = list(elem_items)
+            mapping_records = read_element_ifc_mappings(
+                elem, ifc_mapping_schema, ifc_mapping_items_field
+            )
+            mapping_by_source_uri = {}
+            for mapping in mapping_records:
+                source_uri = normalize_text(mapping.get("source_class_uri"))
+                if source_uri:
+                    mapping_by_source_uri[source_uri] = mapping
+            existing_item_indexes = {}
+            for index, item in enumerate(elem_items):
+                item_key = (
+                    normalize_text(item.get("dict_name")),
+                    normalize_text(item.get("dict_uri")),
+                    normalize_text(item.get("code")),
+                    normalize_text(item.get("class_uri")),
+                )
+                existing_item_indexes[item_key] = index
+            for source_item in source_items:
+                mapping = mapping_by_source_uri.get(
+                    normalize_text(source_item.get("class_uri"))
+                )
+                if not mapping or not mapping.get("class_uri") or not mapping.get("code"):
+                    continue
+                mapped_item = {
+                    "dict_name": mapping.get("dict_name") or "",
+                    "dict_uri": mapping.get("dict_uri") or "",
+                    "code": mapping.get("code") or "",
+                    "name": mapping.get("name") or "",
+                    "class_uri": mapping.get("class_uri") or "",
+                    "parent_class_uri": "",
+                    "parent_class_code": "",
+                    "parent_class_name": "",
+                    "ancestor_classes": [],
+                    "_ifc_mapping": True,
+                }
+                mapped_key = (
+                    normalize_text(mapped_item["dict_name"]),
+                    normalize_text(mapped_item["dict_uri"]),
+                    normalize_text(mapped_item["code"]),
+                    normalize_text(mapped_item["class_uri"]),
+                )
+                if mapped_key in existing_item_indexes:
+                    elem_items[existing_item_indexes[mapped_key]]["_ifc_mapping"] = True
+                else:
+                    existing_item_indexes[mapped_key] = len(elem_items)
+                    elem_items.append(mapped_item)
 
             element_class_map[eid.IntegerValue] = list(elem_items)
             
@@ -1337,6 +1420,8 @@ def main():
                 classified_entries.append((dict_name, dict_uri, code_val, name_val, class_uri_val))
                 key = (dict_name, dict_uri)
                 systems[key] = systems.get(key, 0) + 1
+                if item.get("_ifc_mapping"):
+                    ifc_mapping_systems.add(key)
         except Exception:
             pass
 
@@ -1352,13 +1437,16 @@ def main():
     #    DataStorage entry and a dedicated shared parameter slot (ClassificationCode /
     #    ClassificationCode(2) through ClassificationCode(5)). Up to 5 systems are supported.
     PARAM_NAMES = ["ClassificationCode", "ClassificationCode(2)", "ClassificationCode(3)", "ClassificationCode(4)", "ClassificationCode(5)"]
-    sorted_systems = sorted(systems.items(), key=lambda kv: kv[1], reverse=True)
+    sorted_systems = sorted(
+        systems.items(),
+        key=lambda kv: (kv[0] not in ifc_mapping_systems, -kv[1], kv[0][0].lower())
+    )
     if len(sorted_systems) > len(PARAM_NAMES):
         forms.alert(
             u"More than {} classification systems found in the model ({} in total).\n"
-            u"Only the {} most-used systems will be included in the IFC export.".format(
-                len(PARAM_NAMES), len(sorted_systems),
-                len(PARAM_NAMES), len(PARAM_NAMES)),
+            u"IFC mapping systems are prioritized; remaining slots use the most-used systems. "
+            u"Only {} systems will be included in the IFC export.".format(
+                len(PARAM_NAMES), len(sorted_systems), len(PARAM_NAMES)),
             title="Export IFC",
             warn_icon=True
         )
