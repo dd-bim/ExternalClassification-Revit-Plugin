@@ -111,7 +111,7 @@ def main():
             pass
         return None
 
-    def api_get_json(base_url, endpoint, params=None):
+    def api_get_json(base_url, endpoint, params=None, timeout_sec=30):
         import urllib2 as _ul
         import urllib as _ub
         import json as _json
@@ -121,7 +121,10 @@ def main():
             for k, v in params.items():
                 safe[safe_query_value(k)] = safe_query_value(v)
             full = full + "?" + _ub.urlencode(safe)
-        resp = _ul.urlopen(full.encode("utf-8") if isinstance(full, text_type) else full, timeout=30)
+        resp = _ul.urlopen(
+            full.encode("utf-8") if isinstance(full, text_type) else full,
+            timeout=timeout_sec
+        )
         raw = resp.read()
         return _json.loads(raw.decode("utf-8"))
 
@@ -190,16 +193,60 @@ def main():
         it = doc.ParameterBindings.ForwardIterator()
         while it.MoveNext():
             if it.Key.Name == pname:
-                binding = it.Current
-                if not binding.Categories.Contains(cat):
-                    binding.Categories.Insert(cat)
-                    doc.ParameterBindings.ReInsert(it.Key, binding)
-                return
+                existing_binding = it.Current
+                categories = doc.Application.Create.NewCategorySet()
+                target_category_id = cat.Id.IntegerValue
+                category_already_bound = False
+                for existing_cat in existing_binding.Categories:
+                    categories.Insert(existing_cat)
+                    if existing_cat.Id.IntegerValue == target_category_id:
+                        category_already_bound = True
+                if category_already_bound:
+                    return True
+                categories.Insert(cat)
+
+                if isinstance(existing_binding, DB.InstanceBinding):
+                    new_binding = doc.Application.Create.NewInstanceBinding(categories)
+                elif isinstance(existing_binding, DB.TypeBinding):
+                    new_binding = doc.Application.Create.NewTypeBinding(categories)
+                else:
+                    raise ValueError(
+                        "Existing '{}' parameter uses an unsupported binding type.".format(
+                            pname
+                        )
+                    )
+
+                if doc.ParameterBindings.ReInsert(
+                    it.Key,
+                    new_binding,
+                    it.Key.GetGroupTypeId()
+                ):
+                    return True
+                if doc.ParameterBindings.ReInsert(it.Key, new_binding):
+                    return True
+                raise ValueError(
+                    "Revit rejected adding category '{}' (ID {}) to the existing '{}' "
+                    "binding.".format(cat.Name, target_category_id, pname)
+                )
         defn = get_ext_def(shared_param_file, group_name, pname, create_if_missing)
-        if defn:
-            cats = doc.Application.Create.NewCategorySet()
-            cats.Insert(cat)
-            doc.ParameterBindings.Insert(defn, doc.Application.Create.NewInstanceBinding(cats))
+        if not defn:
+            raise ValueError(
+                "Definition '{}' was not found in shared parameter file '{}'.".format(
+                    pname, shared_param_file
+                )
+            )
+        cats = doc.Application.Create.NewCategorySet()
+        cats.Insert(cat)
+        binding = doc.Application.Create.NewInstanceBinding(cats)
+        if doc.ParameterBindings.Insert(defn, binding, defn.GetGroupTypeId()):
+            return True
+        if doc.ParameterBindings.Insert(defn, binding):
+            return True
+        raise ValueError(
+            "Revit rejected binding '{}' to category '{}' (ID {}).".format(
+                pname, cat.Name, cat.Id.IntegerValue
+            )
+        )
 
     def get_or_create_ifc_cls_schema():
         schema = Schema.Lookup(System.Guid(ifc_cls_schema_guid))
@@ -390,10 +437,58 @@ def main():
                     "code": safe_unicode(item.get("code") or "").strip(),
                     "name": safe_unicode(item.get("name") or "").strip(),
                     "class_uri": safe_unicode(item.get("class_uri") or "").strip(),
+                    "ifc_export_as": safe_unicode(item.get("ifc_export_as") or "").strip(),
+                    "ifc_export_type": safe_unicode(item.get("ifc_export_type") or "").strip(),
                 })
             return mappings
         except Exception:
             return []
+
+    ifc_export_mapping_cache = {}
+
+    def resolve_ifc_export_mapping(mapping):
+        stored_export_as = safe_unicode(mapping.get("ifc_export_as") or "").strip()
+        stored_export_type = safe_unicode(mapping.get("ifc_export_type") or "").strip()
+        if stored_export_as:
+            return stored_export_as, stored_export_type
+
+        mapping_uri = safe_unicode(mapping.get("class_uri") or "").strip()
+        mapping_code = safe_unicode(mapping.get("code") or "").strip()
+        if not mapping_uri or not mapping_code:
+            raise ValueError("the IFC mapping is missing its class URI or code")
+
+        cache_key = normalize_text(mapping_uri)
+        if cache_key in ifc_export_mapping_cache:
+            return ifc_export_mapping_cache[cache_key]
+
+        api_url = get_stored_api_url() or "https://api.bsdd.buildingsmart.org"
+        detail = api_get_json(
+            api_url,
+            "/api/Class/v1",
+            {"Uri": mapping_uri, "IncludeClassProperties": "false"},
+            timeout_sec=8
+        )
+        if not isinstance(detail, dict):
+            raise ValueError("the bSDD class endpoint returned no IFC mapping details")
+
+        detail_code = safe_unicode(
+            detail.get("code") or detail.get("Code") or mapping_code
+        ).strip()
+        parent = detail.get("parentClassReference") or detail.get("ParentClassReference") or {}
+        parent_code = ""
+        if isinstance(parent, dict):
+            parent_code = safe_unicode(
+                parent.get("code") or parent.get("Code") or ""
+            ).strip()
+
+        if parent_code and detail_code.startswith(parent_code) and detail_code != parent_code:
+            resolved = (parent_code, detail_code[len(parent_code):])
+        else:
+            resolved = (detail_code or mapping_code, "")
+        if not resolved[0]:
+            raise ValueError("the IFC mapping has no exportable IFC entity code")
+        ifc_export_mapping_cache[cache_key] = resolved
+        return resolved
 
     def new_ifc_guid_22():
         alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
@@ -1215,7 +1310,12 @@ def main():
 
         return (True, "Injected {} class references in {} relations".format(ref_count, rel_count))
 
-    def patch_element_params(all_systems_data, element_class_map, write_values=True):
+    def patch_element_params(
+        all_systems_data,
+        element_class_map,
+        write_values=True,
+        ifc_export_as_by_element=None
+    ):
         # SUPPORTED_PARAMS maps position → shared-parameter name used by the IFC exporter.
         SUPPORTED_PARAMS = ["ClassificationCode", "ClassificationCode(2)", "ClassificationCode(3)", "ClassificationCode(4)", "ClassificationCode(5)"]
         # (dict_name, dict_uri) → the shared parameter it should be written to
@@ -1234,17 +1334,30 @@ def main():
                 dict_to_param[(d_name_key, "")] = pname
 
         bound_cache = set()  # (category_id_int, parameter_name)
+        ifc_export_as_errors = []
+        ifc_export_as_skipped = []
+        classification_parameter_errors = []
+        classification_parameter_skipped = []
+
+        def find_named_param(elem, pname):
+            if not elem:
+                return None
+            for param in elem.Parameters:
+                if param.Definition and param.Definition.Name == pname:
+                    return param
+            return None
+
+        def set_string_parameter(param, value, pname):
+            if not param.Set(value) and (param.AsString() or "") != value:
+                raise ValueError("Revit rejected the {} value".format(pname))
 
         def set_all_named_params(elem, pname, value):
-            try:
-                for param in elem.Parameters:
-                    try:
-                        if param.Definition and param.Definition.Name == pname and not param.IsReadOnly:
-                            param.Set(value)
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+            updated_count = 0
+            for param in elem.Parameters:
+                if param.Definition and param.Definition.Name == pname and not param.IsReadOnly:
+                    set_string_parameter(param, value, pname)
+                    updated_count += 1
+            return updated_count
 
         for eid_int, cls_items in element_class_map.items():
             try:
@@ -1259,12 +1372,36 @@ def main():
 
                 # Ensure all supported params are bound for this category.
                 cat_id_int = cat.Id.IntegerValue
+                needs_regenerate = False
+                skip_classification = False
                 for pname in SUPPORTED_PARAMS:
                     cache_key = (cat_id_int, pname)
                     if cache_key in bound_cache:
                         continue
-                    ensure_bound(cat, pname, ifc_builtin_sp)
+                    if find_named_param(elem, pname):
+                        bound_cache.add(cache_key)
+                        continue
+                    if not cat.AllowsBoundParameters:
+                        classification_parameter_skipped.append(
+                            "Element {} (category '{}') does not support bound parameters.".format(
+                                eid_int, cat.Name
+                            )
+                        )
+                        skip_classification = True
+                        break
+                    if not ensure_bound(cat, pname, ifc_builtin_sp):
+                        raise ValueError(
+                            "{} could not be bound to category '{}'. Check the IFC shared "
+                            "parameter file and category binding: {}".format(
+                                pname, cat.Name, ifc_builtin_sp
+                            )
+                        )
                     bound_cache.add(cache_key)
+                    needs_regenerate = True
+                if skip_classification:
+                    continue
+                if needs_regenerate:
+                    doc.Regenerate()
 
                 # Reset the export slots to avoid stale values from previous assignments.
                 for pname in SUPPORTED_PARAMS:
@@ -1290,9 +1427,113 @@ def main():
                     if not target_param:
                         continue
                     val = u"{} : {}".format(code_val, name_val) if name_val else code_val
-                    set_all_named_params(elem, target_param, val)
-            except Exception:
-                pass
+                    if not set_all_named_params(elem, target_param, val):
+                        raise ValueError(
+                            "{} was unavailable or read-only on the element instance.".format(
+                                target_param
+                            )
+                        )
+            except Exception as ex:
+                classification_parameter_errors.append(
+                    "Element {}: {}".format(eid_int, ex)
+                )
+
+        for eid_int, export_mapping in (ifc_export_as_by_element or {}).items():
+            try:
+                elem = doc.GetElement(DB.ElementId(int(eid_int)))
+                if not elem or not elem.IsValidObject:
+                    raise ValueError("the element is no longer available")
+                cat = elem.Category
+                if not cat:
+                    raise ValueError("the element has no category")
+                if isinstance(export_mapping, dict):
+                    export_as_value = export_mapping.get("ifc_export_as") or ""
+                    export_type_value = export_mapping.get("ifc_export_type") or ""
+                else:
+                    export_as_value = safe_unicode(export_mapping or "")
+                    export_type_value = ""
+                parameter_values = [
+                    (
+                        "IfcExportAs",
+                        DB.BuiltInParameter.IFC_EXPORT_ELEMENT_AS,
+                        export_as_value
+                    )
+                ]
+                if export_type_value:
+                    parameter_values.append(
+                        (
+                            "IfcExportType",
+                            DB.BuiltInParameter.IFC_EXPORT_PREDEFINEDTYPE,
+                            export_type_value
+                        )
+                    )
+                else:
+                    existing_type_param = elem.get_Parameter(
+                        DB.BuiltInParameter.IFC_EXPORT_PREDEFINEDTYPE
+                    )
+                    if existing_type_param:
+                        parameter_values.append(
+                            (
+                                "IfcExportType",
+                                DB.BuiltInParameter.IFC_EXPORT_PREDEFINEDTYPE,
+                                ""
+                            )
+                        )
+
+                prepared_parameters = []
+                skip_mapping = False
+                for param_name, built_in_param, param_value in parameter_values:
+                    if param_name == "IfcExportAs" and not param_value:
+                        raise ValueError("the IFC mapping has no {} value".format(param_name))
+                    param = elem.get_Parameter(built_in_param)
+                    if not param:
+                        ifc_export_as_skipped.append(
+                            "Element {} (category '{}') does not expose the built-in {} parameter.".format(
+                                eid_int, cat.Name, param_name
+                            )
+                        )
+                        skip_mapping = True
+                        break
+                    if param.IsReadOnly:
+                        raise ValueError("{} is read-only".format(param_name))
+                    if param.StorageType != DB.StorageType.String:
+                        raise ValueError("{} is not a text parameter".format(param_name))
+                    prepared_parameters.append(
+                        (param_name, param, param_value, param.AsString() or "")
+                    )
+
+                if skip_mapping:
+                    continue
+
+                attempted_parameters = []
+                try:
+                    for param_name, param, param_value, old_value in prepared_parameters:
+                        attempted_parameters.append((param_name, param, old_value))
+                        set_string_parameter(param, param_value, param_name)
+                except Exception as set_ex:
+                    restore_errors = []
+                    for param_name, param, old_value in reversed(attempted_parameters):
+                        try:
+                            set_string_parameter(param, old_value, param_name)
+                        except Exception:
+                            restore_errors.append(param_name)
+                    if restore_errors:
+                        raise ValueError(
+                            "{}; failed to restore previous values for {}".format(
+                                set_ex, ", ".join(restore_errors)
+                            )
+                        )
+                    raise
+            except Exception as ex:
+                ifc_export_as_errors.append(
+                    "Element {}: {}".format(eid_int, ex)
+                )
+        return (
+            ifc_export_as_errors,
+            ifc_export_as_skipped,
+            classification_parameter_errors,
+            classification_parameter_skipped
+        )
 
     # 1) Collect dictionary systems stored in the model.
     legacy_schema = Schema.Lookup(System.Guid(cls_schema_guid))
@@ -1321,10 +1562,12 @@ def main():
     )
 
     systems = {}  # (dict_name, dict_uri) -> count
-    ifc_mapping_systems = set()
     classified_entries = []  # (dict_name, dict_uri, code, name, class_uri)
     element_class_map = {}  # element id int -> list of classification items
+    element_ifc_export_as_map = {}  # element id int -> IfcExportAs value
     element_properties_map = {}  # element id int -> dict of class_uri -> property_sets
+    mapping_conflicts = []
+    mapping_resolution_errors = []
 
     all_ids = list(DB.FilteredElementCollector(doc).WhereElementIsNotElementType().ToElementIds())
     for eid in all_ids:
@@ -1342,7 +1585,6 @@ def main():
             if not elem_items:
                 continue
 
-            source_items = list(elem_items)
             mapping_records = read_element_ifc_mappings(
                 elem, ifc_mapping_schema, ifc_mapping_items_field
             )
@@ -1351,44 +1593,44 @@ def main():
                 source_uri = normalize_text(mapping.get("source_class_uri"))
                 if source_uri:
                     mapping_by_source_uri[source_uri] = mapping
-            existing_item_indexes = {}
-            for index, item in enumerate(elem_items):
-                item_key = (
-                    normalize_text(item.get("dict_name")),
-                    normalize_text(item.get("dict_uri")),
-                    normalize_text(item.get("code")),
-                    normalize_text(item.get("class_uri")),
-                )
-                existing_item_indexes[item_key] = index
-            for source_item in source_items:
+            ifc_export_values = set()
+            for source_item in elem_items:
                 mapping = mapping_by_source_uri.get(
                     normalize_text(source_item.get("class_uri"))
                 )
-                if not mapping or not mapping.get("class_uri") or not mapping.get("code"):
+                if not mapping or not mapping.get("code"):
                     continue
-                mapped_item = {
-                    "dict_name": mapping.get("dict_name") or "",
-                    "dict_uri": mapping.get("dict_uri") or "",
-                    "code": mapping.get("code") or "",
-                    "name": mapping.get("name") or "",
-                    "class_uri": mapping.get("class_uri") or "",
-                    "parent_class_uri": "",
-                    "parent_class_code": "",
-                    "parent_class_name": "",
-                    "ancestor_classes": [],
-                    "_ifc_mapping": True,
-                }
-                mapped_key = (
-                    normalize_text(mapped_item["dict_name"]),
-                    normalize_text(mapped_item["dict_uri"]),
-                    normalize_text(mapped_item["code"]),
-                    normalize_text(mapped_item["class_uri"]),
+                try:
+                    export_as_value, export_type_value = resolve_ifc_export_mapping(mapping)
+                    ifc_export_values.add((export_as_value, export_type_value))
+                except Exception as ex:
+                    mapping_resolution_errors.append(
+                        "Element {} ({}): {}".format(
+                            eid.IntegerValue,
+                            mapping.get("code") or mapping.get("class_uri") or "IFC mapping",
+                            ex
+                        )
+                    )
+
+            if len(ifc_export_values) > 1:
+                mapping_conflicts.append(
+                    "Element {} has multiple IFC mappings: {}".format(
+                        eid.IntegerValue,
+                        ", ".join(
+                            sorted(
+                                "{}/{}".format(export_as, export_type)
+                                if export_type else export_as
+                                for export_as, export_type in ifc_export_values
+                            )
+                        )
+                    )
                 )
-                if mapped_key in existing_item_indexes:
-                    elem_items[existing_item_indexes[mapped_key]]["_ifc_mapping"] = True
-                else:
-                    existing_item_indexes[mapped_key] = len(elem_items)
-                    elem_items.append(mapped_item)
+            elif ifc_export_values:
+                export_as_value, export_type_value = list(ifc_export_values)[0]
+                element_ifc_export_as_map[eid.IntegerValue] = {
+                    "ifc_export_as": export_as_value,
+                    "ifc_export_type": export_type_value,
+                }
 
             element_class_map[eid.IntegerValue] = list(elem_items)
             
@@ -1420,10 +1662,28 @@ def main():
                 classified_entries.append((dict_name, dict_uri, code_val, name_val, class_uri_val))
                 key = (dict_name, dict_uri)
                 systems[key] = systems.get(key, 0) + 1
-                if item.get("_ifc_mapping"):
-                    ifc_mapping_systems.add(key)
         except Exception:
             pass
+
+    if mapping_resolution_errors:
+        forms.alert(
+            "IFC export was stopped because some selected mappings could not be resolved:\n\n{}".format(
+                "\n".join(mapping_resolution_errors[:10])
+            ),
+            title="IFC mapping error",
+            warn_icon=True
+        )
+        return
+
+    if mapping_conflicts:
+        forms.alert(
+            "IFC export was stopped because some elements have conflicting IFC mappings:\n\n{}".format(
+                "\n".join(mapping_conflicts[:10])
+            ),
+            title="Conflicting IFC mappings",
+            warn_icon=True
+        )
+        return
 
     if not systems:
         forms.alert(
@@ -1437,16 +1697,13 @@ def main():
     #    DataStorage entry and a dedicated shared parameter slot (ClassificationCode /
     #    ClassificationCode(2) through ClassificationCode(5)). Up to 5 systems are supported.
     PARAM_NAMES = ["ClassificationCode", "ClassificationCode(2)", "ClassificationCode(3)", "ClassificationCode(4)", "ClassificationCode(5)"]
-    sorted_systems = sorted(
-        systems.items(),
-        key=lambda kv: (kv[0] not in ifc_mapping_systems, -kv[1], kv[0][0].lower())
-    )
+    sorted_systems = sorted(systems.items(), key=lambda kv: kv[1], reverse=True)
     if len(sorted_systems) > len(PARAM_NAMES):
         forms.alert(
             u"More than {} classification systems found in the model ({} in total).\n"
-            u"IFC mapping systems are prioritized; remaining slots use the most-used systems. "
-            u"Only {} systems will be included in the IFC export.".format(
-                len(PARAM_NAMES), len(sorted_systems), len(PARAM_NAMES)),
+            u"Only the {} most-used systems will be included in the IFC export.".format(
+                len(PARAM_NAMES), len(sorted_systems),
+                len(PARAM_NAMES)),
             title="Export IFC",
             warn_icon=True
         )
@@ -1515,12 +1772,43 @@ def main():
         # Only flat mode writes values back to those slots.
         tx_patch = DB.Transaction(doc, "Prepare External Classification IFC Parameters")
         tx_patch.Start()
-        patch_element_params(
+        (
+            ifc_export_as_errors,
+            ifc_export_as_skipped,
+            classification_parameter_errors,
+            classification_parameter_skipped
+        ) = patch_element_params(
             all_systems_data,
             element_class_map,
-            write_values=(export_mode == "flat")
+            write_values=(export_mode == "flat"),
+            ifc_export_as_by_element=element_ifc_export_as_map
         )
+        parameter_errors = ifc_export_as_errors + classification_parameter_errors
+        if parameter_errors:
+            tx_patch.Commit()
+            forms.alert(
+                "Some IFC or classification parameters could not be applied. "
+                "Successful values were kept; failed element values were restored "
+                "where possible, and the IFC export was canceled:\n\n{}".format(
+                    "\n".join(parameter_errors[:10])
+                ),
+                title="IFC mapping error",
+                warn_icon=True
+            )
+            return
         tx_patch.Commit()
+        skipped_parameters = ifc_export_as_skipped + classification_parameter_skipped
+        if skipped_parameters:
+            forms.alert(
+                "IFC/classification parameters were skipped for {} element(s) because "
+                "Revit does not expose the required parameters. Export will continue. "
+                "First affected elements:\n\n{}".format(
+                    len(skipped_parameters),
+                    "\n".join(skipped_parameters[:10])
+                ),
+                title="IFC mapping warning",
+                warn_icon=True
+            )
 
         tx_storage = DB.Transaction(doc, "Prepare External Classification IFC Storage")
         tx_storage.Start()
