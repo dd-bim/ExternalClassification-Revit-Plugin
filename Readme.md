@@ -1,126 +1,102 @@
 # External Classification
 
-External Classification is a pyRevit extension for Revit 2024 and newer. It lets you assign classifications and properties from bSDD (or other Data Dictionaries with bSDD REST API structure) to elements and export them into IFC using IfcClassification and IfcClassificationReference.
+External Classification is a pyRevit extension for assigning bSDD classes and their properties to Revit elements and exporting that information to IFC. It can use the buildingSMART Data Dictionary (bSDD) or another dictionary whose API follows the bSDD REST API structure.
 
-## Requirements
+## Features
+
+- Search dictionary classes by name or code.
+- Review a selected class's profile, properties, and relations before assigning it.
+- Assign classifications to the current selection or to every instance of the selected Revit types.
+- Store multiple classifications on an element, using up to five dictionaries in one project.
+- Edit and remove saved class property values in the classification window.
+- Export classification references and property values to IFC.
+- Export a class as a flat reference or include its parent hierarchy.
+- Use available bSDD IFC entity names for Revit's IFC export overrides.
+
+## Requirements and compatibility
 
 - Revit 2024 or newer
 - pyRevit 4.8 or newer
-- Internet access for bSDD lookup
+- Internet access to the configured dictionary API
 
-## Notes
+The extension has been tested with Revit 2025. IFC 4 or newer is recommended. IFC 2x3 is also supported, although some dictionary information may not be represented in the output.
 
-- The extension is tested in Revit 2024 and 2025.
-- Up to five different dictionaries can be used in one project.
-- The export workflow is intended for IFC-based exports of version 4 or higher. However, it also works with version 2x3, though not all dictionary information can be exported to IFC.
+Saved and built-in IFC export profiles are offered when the Revit IFC exporter is available. If no profiles can be loaded, the extension uses default IFC 4 options.
 
 ## Installation
 
-### Step 1: Install pyRevit
+1. Install pyRevit if it is not already installed. See the [official installation guide](https://pyrevitlabs.notion.site/Install-pyRevit-98ca4359920a42c3af5c12a7c99a196d) and [pyRevit releases](https://github.com/pyrevitlabs/pyRevit/releases).
+2. Download or clone this repository.
+3. Copy `ExternalClassification.extension` into a pyRevit extensions folder.
+4. Restart Revit or reload pyRevit.
 
-If pyRevit is not already installed, install it first.
+For a default Windows pyRevit installation, the folder is usually:
 
-Recommended options:
+```text
+%APPDATA%\pyRevit-Master\extensions
+```
 
-1. Download the latest [pyRevit](https://pyrevitlabs.notion.site/Install-pyRevit-98ca4359920a42c3af5c12a7c99a196d) installer from the official [pyRevit release page](https://github.com/pyrevitlabs/pyRevit/releases).
-2. Run the installer and follow the setup instructions.
-3. Start Revit and confirm that a pyRevit tab appears in the ribbon.
+For example:
 
-If you already have pyRevit installed, you can skip this step.
+```text
+C:\Users\<username>\AppData\Roaming\pyRevit-Master\extensions
+```
 
-### Recommended: install from GitHub
+The extension folder can also be installed in a custom path configured in pyRevit.
 
-1. Download or clone this repository from GitHub.
-2. Copy the folder `ExternalClassification.extension` into your `pyRevit-Master/extensions` folder.
-3. Restart Revit.
+## Quick start
 
-The typical pyRevit-Master extensions folder location in Windows is:
+1. Open a Revit project and select the element or elements to classify.
+2. Open **Set URL** if you need a custom API. The default is `https://api.bsdd.buildingsmart.org`.
+3. Open **Add Classification**, choose a dictionary, and search for a class by name or code.
+4. Select a search result to inspect its profile, relations, and properties, then assign it to the selection.
+5. If required, enter property values. Select **Classify all instances of the selected types** to apply the classification and values to matching Revit type instances throughout the model.
+6. Open **Export IFC**, choose an IFC export profile and classification mode, continue, and choose an output file.
 
-- `C:\Users\[username]\%APPDATA%\Roaming\pyRevit-Master\extensions`
+## Commands
 
-If you are not sure whether pyRevit is installed, open Revit and check whether a pyRevit tab is visible. If the tab is missing, install pyRevit first.
+### Set URL
 
-### Manual install from a ZIP file
+Sets the base URL for the dictionary API. The value is stored in the active Revit project and is shared with other users of that project. Use **Reset to bSDD** to restore the default endpoint.
 
-1. Open the repository on GitHub.
-2. Download the ZIP archive.
-3. Extract the archive.
-4. Copy the folder `ExternalClassification.extension` into your `pyRevit-Master/extensions` folder.
-5. Restart Revit.
+Enter the API base URL, not a specific class or relations endpoint. For example:
 
-## First Start
+```text
+https://api.bsdd.buildingsmart.org
+```
 
-After installation, the extension appears as tab in Revit.
+### Add Classification
 
-### Start in 5 steps
+Choose a dictionary and search its classes. Selecting a result displays the available class profile, relations, and properties in the window. Assign the selected class to the current Revit selection. The option **Classify all instances of the selected types** also applies it to all model instances that share the selected elements' Revit types.
 
-1. Open Revit.
-2. Open the Revit tab `ExternalClassification`.
-3. Open `Set URL` if you want to use a custom bSDD endpoint.
-4. Use `Add Classification` to assign classes to selected elements.
-5. Use `Export IFC` to include classification data in the IFC file.
-6. 
-If there are any problems, see the section for troubleshooting.
+Property values can be entered or edited in the classification window. Removing a classification also removes its saved property values.
 
-### Command Overview
+Up to five dictionaries can be used in a project. An element can have classifications from multiple dictionaries.
 
-- `Set URL`: saves the API endpoint in the project.
-- `Add Classification`: lets you pick a dictionary and class, then apply it to one or many elements.
-- `Export IFC`: exports the model and injects classification data into the IFC output.
+### Export IFC
 
-### Classification Workflows
+Choose an available built-in or saved IFC export profile, then choose a classification mode:
 
-- **Direct class assignment**: assign a selected class to the current selection.
-- **Dictionary-first selection**: choose the dictionary first, then the class.
-- **Single and multi-element assignment**: classify one element or a batch at once.
-- **Multiple classifications per element**: add classifications from different dictionaries to the same element.
-- **Multiple dictionaries per project**: use several dictionaries in one model.
+- **Flat (lightweight):** export the selected class reference.
+- **Hierarchical (full):** export the selected class and its available parent classes.
 
-### Property Workflows
+The extension writes classification references and supported class property values into the IFC output. When IFC entity names are available for a class, they can also be written to Revit's `IfcExportAs` and `IfcExportType` parameters. Elements without the required built-in IFC override parameters are skipped with a warning.
 
-- **Add class-based properties**: if a class contains properties, fill them in during classification.
-- **Per-element or shared values**: decide whether values are stored per element or for multiple elements together.
-- **Skip properties when needed**: clear `Open properties after classification` to classify without opening the property dialog.
-- **Edit existing values**: update property values later in the Properties tab.
-- **Delete classifications**: remove classifications in the Overview tab.
+## Data storage
 
-### IFC Export Options
-
-- **Use Revit IFC export profiles**: choose an existing export profile.
-- **Flat or hierarchical classification**:
-	- **Flat**: export only the selected class.
-	- **Full**: export the selected class and its parent hierarchy.
-
-## Technical Implementation
-
-This extension combines Revit Extensible Storage, shared parameters, and IFC export metadata to keep classification data stable in the model and transferable to IFC.
-
-### Extensible Storage (internal model data)
-
-- **Project-level API URL** (`DataDictionaryAPI` schema): stores the configured bSDD endpoint on `ProjectInformation`.
-- **Element-level classification** (`ExternalClassification` schema): stores a legacy single classification payload (`Code`, `Name`, `ClassUri`, `DictionaryName`, `DictionaryUri`) for backward compatibility.
-- **Element-level multi-classification** (`ExternalClassificationMulti` schema): stores multiple classification items as JSON (`ItemsJson`) per element.
-- **Element-level class properties** (`ExternalClassificationProperties` schema): stores class property sets as JSON (`PropertiesJson`) per element and per class URI.
-
-### Shared Parameters
-
-- The extension uses its own shared parameter definition file (`02_AddClassification.pushbutton/external_shared_params.txt`) for classification-related parameters.
-- During IFC export, built-in IFC shared parameters are resolved from Revit installation paths (for example `IFC Shared Parameters-RevitIFCBuiltIn_ALL.txt`) and bound to relevant categories when needed.
-
-### IFC Mapping Strategy
-
-- For IFC export, the tool prepares IFC classification metadata via an `IFCClassification` Extensible Storage schema on `DataStorage` elements.
-- These entries are used to map dictionary/system data to IFC `IfcClassification` and `IfcClassificationReference`.
-- Depending on export mode, references are written as either flat class links or hierarchical class chains (class plus ancestors).
+The API URL and classification data are stored in the Revit project. Classifications and their property values are associated with model elements, so they remain with the project when it is saved. IFC export codes also use Revit shared parameters where required by the IFC exporter.
 
 ## Troubleshooting
 
-- If the extension does not appear, restart Revit and check that the folder was copied to the pyRevit-Master/extensions directory.
-- If bSDD requests fail, check your internet connection or the configured API URL.
-- This extension is only intended for Revit 2024 and newer.
+- **The extension does not appear:** confirm that `ExternalClassification.extension` is in a pyRevit extensions folder, then restart Revit or reload pyRevit.
+- **Dictionaries or classes do not load:** check internet access and the API base URL. For a custom endpoint, verify that it supports the bSDD REST API structure.
+- **The API reports HTTP 429:** the service is limiting requests. The extension retries automatically; wait briefly before repeating searches.
+- **Classifications are missing from the IFC:** confirm that the elements were classified and that the expected IFC profile and classification mode were selected. Check the export messages for skipped elements.
+- **IFC entity overrides are missing:** those overrides are only written when an IFC entity mapping is available and the element supports the required IFC parameters. Classification references can still be exported without an entity override.
 
-## AI Declaration
-This project was developed with AI-assisted tools, including GitHub Copilot and Claude Sonnet 4.6.
+## AI declaration
+
+This project was developed with AI-assisted tools, including GitHub Copilot and Claude Sonnet.
 
 ## License
 

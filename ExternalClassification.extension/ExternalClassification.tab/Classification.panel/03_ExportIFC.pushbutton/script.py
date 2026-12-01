@@ -454,6 +454,8 @@ def main():
 
         mapping_uri = safe_unicode(mapping.get("class_uri") or "").strip()
         mapping_code = safe_unicode(mapping.get("code") or "").strip()
+        if not mapping_uri and mapping_code.startswith("Ifc"):
+            return mapping_code, ""
         if not mapping_uri or not mapping_code:
             raise ValueError("the IFC mapping is missing its class URI or code")
 
@@ -1111,7 +1113,6 @@ def main():
 
         existing_ref_by_key = {}
         existing_ref_by_signature = {}
-        existing_ref_by_source = {}
         ref_line_regex = re.compile(r"^\s*#(\d+)\s*=\s*IFCCLASSIFICATIONREFERENCE\s*\((.*)\)\s*;\s*$", re.IGNORECASE)
         for line in content.splitlines():
             m = ref_line_regex.match(line)
@@ -1130,7 +1131,6 @@ def main():
                 existing_ref_by_key[(ref_uri, src_id)] = ref_id
             if src_id:
                 existing_ref_by_signature[(src_id, ref_code, ref_name)] = ref_id
-                existing_ref_by_source.setdefault(src_id, ref_id)
 
         existing_rel_pairs = set()
         rel_line_regex = re.compile(r"^\s*#(\d+)\s*=\s*IFCRELASSOCIATESCLASSIFICATION\s*\((.*)\)\s*;\s*$", re.IGNORECASE)
@@ -1254,10 +1254,8 @@ def main():
                     ref_id = existing_ref_by_key.get(ref_key)
                     if not ref_id:
                         ref_id = existing_ref_by_signature.get((chain_src, node_code, node_name))
-                    if not ref_id:
-                        ref_id = existing_ref_by_source.get(chain_src)
 
-                    if not ref_id and chain_src not in existing_ref_by_source:
+                    if not ref_id:
                         ref_id = str(next_id)
                         next_id += 1
                         node_name = safe_unicode(node.get("name", "")).strip()
@@ -1273,7 +1271,6 @@ def main():
                         )
                         existing_ref_by_key[ref_key] = ref_id
                         existing_ref_by_signature[(chain_src, node_code, node_name)] = ref_id
-                        existing_ref_by_source[chain_src] = ref_id
                         ref_count += 1
 
                     leaf_ref_id = ref_id

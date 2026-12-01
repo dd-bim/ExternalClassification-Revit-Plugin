@@ -136,6 +136,19 @@ def _normalize_data_type(raw_data_type):
         return "undefined"
 
 
+def _normalize_bsdd_keys(value):
+    if isinstance(value, dict):
+        normalized = {}
+        for key, item in value.items():
+            key_text = _safe_unicode(key)
+            normalized_key = key_text[:1].lower() + key_text[1:]
+            normalized[normalized_key] = _normalize_bsdd_keys(item)
+        return normalized
+    if isinstance(value, list):
+        return [_normalize_bsdd_keys(item) for item in value]
+    return value
+
+
 def create_property_schema():
     """Create or retrieve the ExtensibleStorage schema for properties."""
     import clr
@@ -430,7 +443,11 @@ def build_property_tree(class_data):
         }
     """
     
-    class_props = class_data.get("classProperties", [])
+    class_props = [
+        _normalize_bsdd_keys(prop)
+        for prop in class_data.get("classProperties", [])
+        if isinstance(prop, dict)
+    ]
     
     # Group properties by propertySet
     sets_dict = {}

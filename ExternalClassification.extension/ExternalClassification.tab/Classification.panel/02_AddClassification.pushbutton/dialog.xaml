@@ -1,8 +1,8 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="External Classification"
-        Width="980" Height="855"
-        MinWidth="760" MinHeight="520"
+        Width="1500" Height="855"
+        MinWidth="1180" MinHeight="520"
         WindowStartupLocation="CenterOwner"
         Background="#F5F5F5"
         Closed="Window_Closed">
@@ -125,6 +125,9 @@
                         <Grid Grid.Row="2">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
@@ -133,7 +136,7 @@
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      SelectionChanged="ClassListBox_SelectionChanged"/>
 
-                            <Border Grid.Column="1" Margin="10,0,0,0"
+                            <Border Grid.Column="2"
                                     BorderBrush="#D0D0D0" BorderThickness="1"
                                     Background="White" Padding="8">
                                 <Grid>
@@ -208,14 +211,47 @@
                                                Margin="0,6,0,0"/>
                                 </Grid>
                             </Border>
+
+                            <Border Grid.Column="4"
+                                    BorderBrush="#D0D0D0" BorderThickness="1"
+                                    Background="White" Padding="8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="Properties"
+                                               FontSize="14" FontWeight="SemiBold"
+                                               Margin="0,0,0,6"/>
+                                    <TextBlock Grid.Row="1" x:Name="ProfilePropertiesStatus"
+                                               Text="Select a class to load its properties."
+                                               Foreground="#555"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,6"/>
+                                    <ScrollViewer Grid.Row="2"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel x:Name="ProfilePropertiesPanel"/>
+                                    </ScrollViewer>
+                                    <TextBlock Grid.Row="3"
+                                               Text="Selected properties are saved to classified elements."
+                                               Foreground="#666"
+                                               FontSize="10"
+                                               TextWrapping="Wrap"
+                                               Margin="0,6,0,0"/>
+                                </Grid>
+                            </Border>
                         </Grid>
                     </Grid>
 
                     <CheckBox Grid.Row="4"
-                              x:Name="AutoOpenPropertiesCheckBox"
-                              IsChecked="True"
+                              x:Name="ClassifySameTypeCheckBox"
+                              IsChecked="False"
                               Margin="0,8,0,0"
-                              Content="Open properties after classification"/>
+                              Content="Classify all instances of the selected types"
+                              ToolTip="Also classify every instance in this model that has the same Revit type as a selected element."/>
 
                     <!-- Buttons Tab 1 -->
                     <Grid Grid.Row="5" Margin="0,8,0,0">
@@ -270,163 +306,156 @@
                 </Grid>
             </TabItem>
 
-            <!-- Tab 2: Overview -->
-            <TabItem Header="Overview">
+            <!-- Tab 2: Classification overview with selected properties -->
+            <TabItem Header="Applied classes and properties">
                 <Grid Margin="0,8,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-                        <Button x:Name="RefreshOverviewBtn"
-                                Content="Refresh Overview"
-                                HorizontalAlignment="Left"
-                                Padding="12,4" Height="28" Margin="0,0,8,0"
-                                Click="RefreshOverview_Click">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Background" Value="#546E7A"/>
-                                    <Setter Property="Foreground" Value="White"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button x:Name="RefreshOverviewBtn"
+                                    Content="Refresh"
+                                    HorizontalAlignment="Left"
+                                    Padding="12,4" Height="28" Margin="0,0,8,0"
+                                    Click="RefreshOverview_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#546E7A"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="Cursor" Value="Hand"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#607D8B"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="SelectOverviewInModelBtn"
+                                    Content="Select In Model"
+                                    HorizontalAlignment="Left"
+                                    Padding="12,4" Height="28" Margin="0,0,8,0"
+                                    Click="SelectOverviewInModel_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#455A64"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="Cursor" Value="Hand"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#546E7A"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="RemoveOverviewSelectedBtn"
+                                    Content="Remove Classification"
+                                    HorizontalAlignment="Left"
+                                    Padding="12,4" Height="28"
+                                    Click="RemoveOverviewSelected_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Background" Value="#C62828"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="Cursor" Value="Hand"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="#D32F2F"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+
+                        <ListView Grid.Row="1" x:Name="OverviewList"
+                                  SelectionMode="Extended"
+                                  SelectionChanged="OverviewList_SelectionChanged"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
                                     <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="#607D8B"/>
-                                        </Trigger>
+                                        <DataTrigger Binding="{Binding is_classified_str}" Value="True">
+                                            <Setter Property="Background" Value="#E8F5E9"/>
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button x:Name="SelectOverviewInModelBtn"
-                                Content="Select In Model"
-                                HorizontalAlignment="Left"
-                                Padding="12,4" Height="28" Margin="0,0,8,0"
-                                Click="SelectOverviewInModel_Click">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Background" Value="#455A64"/>
-                                    <Setter Property="Foreground" Value="White"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
-                                    <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="#546E7A"/>
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button x:Name="RemoveOverviewSelectedBtn"
-                                Content="Remove Classification"
-                                HorizontalAlignment="Left"
-                                Padding="12,4" Height="28"
-                                Click="RemoveOverviewSelected_Click">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Background" Value="#C62828"/>
-                                    <Setter Property="Foreground" Value="White"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
-                                    <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="#D32F2F"/>
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </StackPanel>
+                            </ListView.ItemContainerStyle>
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="" Width="30">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding status}"
+                                                           FontWeight="Bold" FontSize="14"
+                                                           HorizontalAlignment="Center"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="Category" DisplayMemberBinding="{Binding category}" Width="100"/>
+                                    <GridViewColumn Header="Name / Type" DisplayMemberBinding="{Binding elem_name}" Width="165"/>
+                                    <GridViewColumn Header="Classifications" Width="330">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding classifications}"
+                                                           TextWrapping="Wrap"
+                                                           MaxWidth="320"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
 
-                    <ListView Grid.Row="1" x:Name="OverviewList"
-                              SelectionMode="Extended"
-                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding is_classified_str}" Value="True">
-                                        <Setter Property="Background" Value="#E8F5E9"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.View>
-                            <GridView>
-                                <GridViewColumn Header="" Width="30">
-                                    <GridViewColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding status}"
-                                                       FontWeight="Bold" FontSize="14"
-                                                       HorizontalAlignment="Center"/>
-                                        </DataTemplate>
-                                    </GridViewColumn.CellTemplate>
-                                </GridViewColumn>
-                                <GridViewColumn Header="Category" DisplayMemberBinding="{Binding category}" Width="130"/>
-                                <GridViewColumn Header="Name / Type" DisplayMemberBinding="{Binding elem_name}" Width="210"/>
-                                <GridViewColumn Header="Classifications" Width="420">
-                                    <GridViewColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding classifications}"
-                                                       TextWrapping="Wrap"
-                                                       MaxWidth="410"/>
-                                        </DataTemplate>
-                                    </GridViewColumn.CellTemplate>
-                                </GridViewColumn>
-                            </GridView>
-                        </ListView.View>
-                    </ListView>
+                        <TextBlock Grid.Row="2" x:Name="OverviewStats"
+                                   Margin="0,6,0,0" FontStyle="Italic" Foreground="#555"/>
+                    </Grid>
 
-                    <TextBlock Grid.Row="2" x:Name="OverviewStats"
-                               Margin="0,6,0,0" FontStyle="Italic" Foreground="#555"/>
-                </Grid>
-            </TabItem>
+                    <Border Grid.Column="1" Background="#D0D0D0" Margin="4,0"/>
 
-            <!-- Tab 3: Properties Management -->
-            <TabItem Header="Properties">
-                <Grid Margin="0,8,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-                        <Button x:Name="RefreshPropertiesBtn"
-                                Content="Refresh Properties"
-                                HorizontalAlignment="Left"
-                                Padding="12,4" Height="28" Margin="0,0,8,0"
-                                Click="RefreshProperties_Click">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Background" Value="#546E7A"/>
-                                    <Setter Property="Foreground" Value="White"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                    <Setter Property="Cursor" Value="Hand"/>
-                                    <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="#607D8B"/>
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <TextBlock x:Name="PropertiesStatusText" Text="No properties configured."
-                                   VerticalAlignment="Center" Foreground="#666" FontStyle="Italic"/>
-                    </StackPanel>
+                        <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="Properties and values"
+                                       FontSize="14" FontWeight="SemiBold"
+                                       Margin="0,0,0,4"/>
+                            <TextBlock x:Name="PropertiesStatusText"
+                                       Text="Select a classification to view its properties."
+                                       Foreground="#666" FontStyle="Italic"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
 
-                    <TreeView Grid.Row="1" x:Name="PropertiesTree"
-                             Padding="8"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                             MouseDoubleClick="PropertiesTree_MouseDoubleClick">
-                        <!-- Properties will be populated here -->
-                    </TreeView>
+                        <ScrollViewer Grid.Row="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="PropertiesPanel"/>
+                        </ScrollViewer>
 
-                    <Border Grid.Row="2" Background="#FFF3E0" CornerRadius="4" Padding="8" Margin="0,8,0,0">
-                        <TextBlock Text="Double-click a property row to edit its value. Changes are saved immediately."
-                                   Foreground="#555" FontSize="11" TextWrapping="Wrap"/>
-                    </Border>
+                        <Border Grid.Row="2" Background="#FFF3E0" CornerRadius="4"
+                                Padding="8" Margin="0,8,0,0">
+                            <TextBlock Text="Edit values directly; changes save when you leave a field or press Enter. Removing the classification also removes its saved properties."
+                                       Foreground="#555" FontSize="11" TextWrapping="Wrap"/>
+                        </Border>
+                    </Grid>
                 </Grid>
             </TabItem>
         </TabControl>
