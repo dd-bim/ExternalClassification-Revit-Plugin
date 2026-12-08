@@ -80,6 +80,14 @@ def safe_unicode(value):
             return u""
 
 
+def split_ifc_entity_and_predefined_type(value):
+    txt = safe_unicode(value).strip()
+    match = re.match(r"^(Ifc.+[a-z0-9])([A-Z][A-Z0-9_]*)$", txt)
+    if not match:
+        return txt, u""
+    return match.group(1), match.group(2)
+
+
 def safe_query_value(value):
     txt = safe_unicode(value)
     try:

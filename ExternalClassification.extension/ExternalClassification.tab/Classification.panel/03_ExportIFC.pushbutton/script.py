@@ -450,12 +450,15 @@ def main():
         stored_export_as = safe_unicode(mapping.get("ifc_export_as") or "").strip()
         stored_export_type = safe_unicode(mapping.get("ifc_export_type") or "").strip()
         if stored_export_as:
-            return stored_export_as, stored_export_type
+            export_as, inferred_type = text_utils.split_ifc_entity_and_predefined_type(
+                stored_export_as
+            )
+            return export_as, stored_export_type or inferred_type
 
         mapping_uri = safe_unicode(mapping.get("class_uri") or "").strip()
         mapping_code = safe_unicode(mapping.get("code") or "").strip()
         if not mapping_uri and mapping_code.startswith("Ifc"):
-            return mapping_code, ""
+            return text_utils.split_ifc_entity_and_predefined_type(mapping_code)
         if not mapping_uri or not mapping_code:
             raise ValueError("the IFC mapping is missing its class URI or code")
 

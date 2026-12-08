@@ -1496,6 +1496,9 @@ def main():
         def _ifc_mappings_from_class_data(self, class_data):
             mappings = []
             for ifc_name in self._related_ifc_entity_names(class_data):
+                export_as, export_type = text_utils.split_ifc_entity_and_predefined_type(
+                    ifc_name
+                )
                 mappings.append({
                     "dict_name": safe_unicode(
                         api_value(class_data, "ifcDictionaryName") or "IFC"
@@ -1504,8 +1507,8 @@ def main():
                     "code": ifc_name,
                     "name": ifc_name,
                     "class_uri": "",
-                    "ifc_export_as": ifc_name,
-                    "ifc_export_type": "",
+                    "ifc_export_as": export_as,
+                    "ifc_export_type": export_type,
                 })
             return mappings
 
